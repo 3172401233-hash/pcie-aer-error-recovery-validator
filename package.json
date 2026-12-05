@@ -1,0 +1,20 @@
+{
+  "name": "pcie-aer-error-recovery-validator",
+  "version": "1.0.0",
+  "description": "Deterministic Node.js validator for PCIe AER recovery, DMA/BAR stale-access detection and hotplug/driver reload ordering (simulation only, no real PCIe access).",
+  "type": "module",
+  "main": "src/index.js",
+  "bin": {
+    "pcie-aer-validate": "src/cli.js"
+  },
+  "scripts": {
+    "test": "node --test",
+    "demo": "node src/cli.js --demo --format text",
+    "validate": "node src/cli.js"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "license": "MIT",
+  "private": true
+}

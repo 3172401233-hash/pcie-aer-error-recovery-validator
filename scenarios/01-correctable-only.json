@@ -1,0 +1,51 @@
+{
+  "name": "01-correctable-only",
+  "description": "Only correctable AER events (Receiver Error + Replay Timer Timeout). Hardware corrects them; no reset or reinitialization is required; normal DMA/BAR accesses stay valid.",
+  "policy": { "resetRetryLimit": 2 },
+  "devices": [
+    {
+      "id": "rp0",
+      "bdf": "0000:00:1c.0",
+      "type": "root-port",
+      "name": "CPU PCIe Root Port 0",
+      "parentId": null,
+      "driver": "pcieport",
+      "bars": []
+    },
+    {
+      "id": "ep0",
+      "bdf": "0000:01:00.0",
+      "type": "endpoint",
+      "name": "Acme DMA Accelerator",
+      "parentId": "rp0",
+      "driver": "acme_dma",
+      "bars": [
+        { "index": 0, "size": 1048576, "base": "0xf0000000" }
+      ]
+    }
+  ],
+  "queues": [
+    { "id": "q0", "deviceId": "ep0", "name": "tx-queue-0", "cachedBar": { "index": 0 } }
+  ],
+  "mappings": [
+    {
+      "id": "m-corr-1",
+      "deviceId": "ep0",
+      "dmaAddress": "0x10000000",
+      "size": 4096,
+      "direction": "from_device",
+      "backingId": "page-corr-1"
+    }
+  ],
+  "backingMemory": [
+    { "id": "page-corr-1", "recycled": false }
+  ],
+  "events": [
+    { "type": "aer_error", "deviceId": "ep0", "severity": "correctable", "code": "receiver_error", "t": 10 },
+    { "type": "aer_error", "deviceId": "ep0", "severity": "correctable", "code": "replay_timer_timeout", "t": 20 },
+    { "type": "root_port", "deviceId": "rp0", "action": "aer_forward", "t": 25, "detail": "Forwarded correctable AER from 0000:01:00.0" },
+    { "type": "bar_access", "queueId": "q0", "bar": 0, "offset": 256, "width": 4, "direction": "write", "t": 30 },
+    { "type": "dma_request", "requestId": "req-corr-1", "phase": "enqueue", "deviceId": "ep0", "mappingId": "m-corr-1", "queueId": "q0", "t": 35 },
+    { "type": "dma_request", "requestId": "req-corr-1", "phase": "execute", "mappingId": "m-corr-1", "t": 40 }
+  ]
+}

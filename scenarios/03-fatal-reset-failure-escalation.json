@@ -1,0 +1,65 @@
+{
+  "name": "03-fatal-reset-failure-escalation",
+  "description": "Fatal Data Link Protocol Error. Two FLR attempts fail (failure + timeout); the driver escalates to a Secondary Bus Reset issued by the root port, which succeeds and rotates the device epoch. A late DMA request hits the stale mapping; recovery then unmaps/remaps, refreshes the BAR cache and cycles the queue.",
+  "policy": { "resetRetryLimit": 2 },
+  "devices": [
+    {
+      "id": "rp0",
+      "bdf": "0000:00:1c.0",
+      "type": "root-port",
+      "name": "CPU PCIe Root Port 0",
+      "parentId": null,
+      "driver": "pcieport",
+      "bars": []
+    },
+    {
+      "id": "ep0",
+      "bdf": "0000:01:00.0",
+      "type": "endpoint",
+      "name": "Acme DMA Accelerator",
+      "parentId": "rp0",
+      "driver": "acme_dma",
+      "bars": [
+        { "index": 0, "size": 1048576, "base": "0xf0000000" }
+      ]
+    }
+  ],
+  "queues": [
+    { "id": "q3", "deviceId": "ep0", "name": "dma-queue-3", "cachedBar": { "index": 0 } }
+  ],
+  "mappings": [
+    {
+      "id": "dma-fatal-old",
+      "deviceId": "ep0",
+      "dmaAddress": "0x10000000",
+      "size": 4096,
+      "direction": "bidirectional",
+      "backingId": "page-fatal-old"
+    }
+  ],
+  "backingMemory": [
+    { "id": "page-fatal-old", "recycled": false },
+    { "id": "page-fatal-new", "recycled": false }
+  ],
+  "events": [
+    { "type": "aer_error", "deviceId": "ep0", "severity": "fatal", "code": "data_link_protocol_error", "t": 10 },
+    { "type": "root_port", "deviceId": "rp0", "action": "aer_forward", "t": 15 },
+    { "type": "dma_request", "requestId": "req-fatal-late", "phase": "enqueue", "deviceId": "ep0", "mappingId": "dma-fatal-old", "queueId": "q3", "t": 18 },
+    { "type": "driver_event", "deviceId": "ep0", "action": "reset_prepare", "t": 20 },
+    { "type": "driver_event", "deviceId": "ep0", "action": "queue_stop", "queueId": "q3", "t": 22 },
+    { "type": "reset", "deviceId": "ep0", "method": "flr", "outcome": "failed", "attempt": 1, "error": "FLR completion timeout", "t": 25 },
+    { "type": "reset", "deviceId": "ep0", "method": "flr", "outcome": "timeout", "attempt": 2, "error": "Device did not respond to FLR", "t": 30 },
+    { "type": "reset", "deviceId": "ep0", "method": "secondary_bus_reset", "outcome": "succeeded", "attempt": 3, "issuedBy": "rp0", "t": 40 },
+    { "type": "driver_event", "deviceId": "ep0", "action": "device_enable", "t": 45 },
+    { "type": "dma_request", "requestId": "req-fatal-late", "phase": "execute", "mappingId": "dma-fatal-old", "t": 50 },
+    { "type": "driver_event", "deviceId": "ep0", "action": "resume", "t": 55 },
+    { "type": "dma_unmap", "mappingId": "dma-fatal-old", "t": 60 },
+    { "type": "dma_map", "deviceId": "ep0", "mappingId": "dma-fatal-new", "dmaAddress": "0x20000000", "size": 4096, "direction": "bidirectional", "backingId": "page-fatal-new", "t": 65 },
+    { "type": "driver_event", "deviceId": "ep0", "action": "bar_cache_refresh", "queueId": "q3", "bar": 0, "t": 70 },
+    { "type": "driver_event", "deviceId": "ep0", "action": "queue_start", "queueId": "q3", "t": 75 },
+    { "type": "driver_event", "deviceId": "ep0", "action": "queue_drain", "queueId": "q3", "t": 80 },
+    { "type": "bar_access", "queueId": "q3", "bar": 0, "offset": 128, "width": 4, "direction": "read", "t": 85 },
+    { "type": "dma_request", "requestId": "req-fatal-new", "phase": "enqueue", "deviceId": "ep0", "mappingId": "dma-fatal-new", "queueId": "q3", "t": 90 },
+    { "type": "dma_request", "requestId": "req-fatal-new", "phase": "execute", "mappingId": "dma-fatal-new", "t": 95 }
+  ]
+}

@@ -1,0 +1,80 @@
+{
+  "name": "02-nonfatal-stale-dma",
+  "description": "Headline incident: correctable errors followed by a non-fatal Bad TLP. FLR reset succeeds and bumps the device epoch, but late DMA requests still use old mappings/old memory and the upper queue keeps its stale BAR cache. The trace then performs the full cleanup/recovery arc (stop/drain, unmap old, recycle memory, map new, refresh BAR cache, restart queue).",
+  "policy": { "resetRetryLimit": 2 },
+  "devices": [
+    {
+      "id": "rp0",
+      "bdf": "0000:00:1c.0",
+      "type": "root-port",
+      "name": "CPU PCIe Root Port 0",
+      "parentId": null,
+      "driver": "pcieport",
+      "bars": []
+    },
+    {
+      "id": "ep0",
+      "bdf": "0000:01:00.0",
+      "type": "endpoint",
+      "name": "Acme DMA Accelerator",
+      "parentId": "rp0",
+      "driver": "acme_dma",
+      "bars": [
+        { "index": 0, "size": 1048576, "base": "0xf0000000" }
+      ]
+    }
+  ],
+  "queues": [
+    { "id": "q0", "deviceId": "ep0", "name": "upper-tx-queue", "cachedBar": { "index": 0 } }
+  ],
+  "mappings": [
+    {
+      "id": "dma-old-1",
+      "deviceId": "ep0",
+      "dmaAddress": "0x10000000",
+      "size": 4096,
+      "direction": "from_device",
+      "backingId": "page-old-1"
+    },
+    {
+      "id": "dma-old-2",
+      "deviceId": "ep0",
+      "dmaAddress": "0x10001000",
+      "size": 8192,
+      "direction": "bidirectional",
+      "backingId": "page-old-2"
+    }
+  ],
+  "backingMemory": [
+    { "id": "page-old-1", "recycled": false },
+    { "id": "page-old-2", "recycled": false },
+    { "id": "page-new-1", "recycled": false }
+  ],
+  "events": [
+    { "type": "aer_error", "deviceId": "ep0", "severity": "correctable", "code": "receiver_error", "t": 10 },
+    { "type": "aer_error", "deviceId": "ep0", "severity": "non_fatal", "code": "bad_tlp", "t": 20, "detail": "Bad TLP observed on DMA completion path" },
+    { "type": "root_port", "deviceId": "rp0", "action": "aer_forward", "t": 25 },
+    { "type": "dma_request", "requestId": "req-late-1", "phase": "enqueue", "deviceId": "ep0", "mappingId": "dma-old-1", "queueId": "q0", "t": 30 },
+    { "type": "dma_request", "requestId": "req-late-2", "phase": "enqueue", "deviceId": "ep0", "mappingId": "dma-old-2", "queueId": "q0", "t": 35 },
+    { "type": "dma_request", "requestId": "req-late-3", "phase": "enqueue", "deviceId": "ep0", "mappingId": "dma-old-1", "queueId": "q0", "t": 40 },
+    { "type": "bar_access", "queueId": "q0", "bar": 0, "offset": 512, "width": 4, "direction": "read", "t": 45 },
+    { "type": "driver_event", "deviceId": "ep0", "action": "reset_prepare", "t": 50 },
+    { "type": "reset", "deviceId": "ep0", "method": "flr", "outcome": "succeeded", "attempt": 1, "t": 55 },
+    { "type": "driver_event", "deviceId": "ep0", "action": "device_enable", "t": 60 },
+    { "type": "dma_request", "requestId": "req-late-1", "phase": "execute", "mappingId": "dma-old-1", "t": 65 },
+    { "type": "dma_request", "requestId": "req-late-2", "phase": "execute", "mappingId": "dma-old-2", "t": 70 },
+    { "type": "bar_access", "queueId": "q0", "bar": 0, "offset": 1024, "width": 8, "direction": "write", "t": 75 },
+    { "type": "driver_event", "deviceId": "ep0", "action": "queue_stop", "queueId": "q0", "t": 80 },
+    { "type": "dma_unmap", "mappingId": "dma-old-2", "t": 85 },
+    { "type": "dma_unmap", "mappingId": "dma-old-1", "t": 90 },
+    { "type": "memory_recycle", "backingId": "page-old-1", "t": 95, "detail": "Old DMA page returned to the allocator and reused" },
+    { "type": "dma_request", "requestId": "req-late-3", "phase": "execute", "mappingId": "dma-old-1", "t": 100 },
+    { "type": "dma_map", "deviceId": "ep0", "mappingId": "dma-new-1", "dmaAddress": "0x20000000", "size": 4096, "direction": "from_device", "backingId": "page-new-1", "t": 105 },
+    { "type": "driver_event", "deviceId": "ep0", "action": "bar_cache_refresh", "queueId": "q0", "bar": 0, "t": 110 },
+    { "type": "driver_event", "deviceId": "ep0", "action": "queue_start", "queueId": "q0", "t": 115 },
+    { "type": "driver_event", "deviceId": "ep0", "action": "queue_drain", "queueId": "q0", "t": 120, "detail": "Quarantine late requests referencing old mappings" },
+    { "type": "bar_access", "queueId": "q0", "bar": 0, "offset": 1024, "width": 8, "direction": "write", "t": 125 },
+    { "type": "dma_request", "requestId": "req-new-1", "phase": "enqueue", "deviceId": "ep0", "mappingId": "dma-new-1", "queueId": "q0", "t": 130 },
+    { "type": "dma_request", "requestId": "req-new-1", "phase": "execute", "mappingId": "dma-new-1", "t": 135 }
+  ]
+}

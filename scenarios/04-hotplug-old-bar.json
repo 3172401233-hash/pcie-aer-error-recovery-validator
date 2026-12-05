@@ -1,0 +1,73 @@
+{
+  "name": "04-hotplug-old-bar",
+  "description": "Surprise hot-unplug completes; the upper queue and a late DMA request still touch the old BAR/DMA context of the removed device. The slot is hot-plugged again with a new BDF and a relocated BAR (new generation/base); the stale queue access is detected, then the driver reprobes, refreshes the BAR cache, replaces DMA mappings and restarts the queue.",
+  "policy": { "resetRetryLimit": 2 },
+  "devices": [
+    {
+      "id": "rp0",
+      "bdf": "0000:00:1c.0",
+      "type": "root-port",
+      "name": "CPU PCIe Root Port 0 / hotplug slot",
+      "parentId": null,
+      "driver": "pcieport",
+      "bars": []
+    },
+    {
+      "id": "ep0",
+      "bdf": "0000:01:00.0",
+      "type": "endpoint",
+      "name": "Hot-pluggable NIC",
+      "parentId": "rp0",
+      "driver": "acme_net",
+      "bars": [
+        { "index": 0, "size": 1048576, "base": "0xf0000000" }
+      ]
+    }
+  ],
+  "queues": [
+    { "id": "q-old", "deviceId": "ep0", "name": "upper-net-queue", "cachedBar": { "index": 0 } }
+  ],
+  "mappings": [
+    {
+      "id": "dma-hp-old",
+      "deviceId": "ep0",
+      "dmaAddress": "0x10000000",
+      "size": 4096,
+      "direction": "bidirectional",
+      "backingId": "page-hp-old"
+    }
+  ],
+  "backingMemory": [
+    { "id": "page-hp-old", "recycled": false },
+    { "id": "page-hp-new", "recycled": false }
+  ],
+  "events": [
+    { "type": "bar_access", "queueId": "q-old", "bar": 0, "offset": 0, "width": 4, "direction": "read", "t": 10 },
+    { "type": "dma_request", "requestId": "req-hp-old", "phase": "enqueue", "deviceId": "ep0", "mappingId": "dma-hp-old", "queueId": "q-old", "t": 15 },
+    { "type": "hotplug", "deviceId": "ep0", "action": "unplug", "slot": "slot-1", "t": 20, "detail": "Surprise removal completed" },
+    { "type": "driver_event", "deviceId": "ep0", "action": "remove", "t": 25, "detail": "Hotplug core unbinds the driver" },
+    { "type": "bar_access", "queueId": "q-old", "bar": 0, "offset": 256, "width": 4, "direction": "write", "t": 30 },
+    { "type": "dma_request", "requestId": "req-hp-old", "phase": "execute", "mappingId": "dma-hp-old", "t": 35 },
+    {
+      "type": "hotplug",
+      "deviceId": "ep0",
+      "action": "plug",
+      "slot": "slot-1",
+      "bdf": "0000:01:00.1",
+      "bars": [ { "index": 0, "size": 1048576, "base": "0xf2000000" } ],
+      "t": 40,
+      "detail": "Replacement card enumerated at a new BDF with relocated BAR0"
+    },
+    { "type": "driver_event", "deviceId": "ep0", "action": "probe", "t": 45 },
+    { "type": "bar_access", "queueId": "q-old", "bar": 0, "offset": 512, "width": 4, "direction": "read", "t": 50 },
+    { "type": "dma_request", "requestId": "req-hp-stale", "phase": "execute", "mappingId": "dma-hp-old", "t": 55 },
+    { "type": "driver_event", "deviceId": "ep0", "action": "bar_cache_refresh", "queueId": "q-old", "bar": 0, "t": 60 },
+    { "type": "dma_unmap", "mappingId": "dma-hp-old", "t": 65 },
+    { "type": "dma_map", "deviceId": "ep0", "mappingId": "dma-hp-new", "dmaAddress": "0x30000000", "size": 4096, "direction": "bidirectional", "backingId": "page-hp-new", "t": 70 },
+    { "type": "driver_event", "deviceId": "ep0", "action": "queue_start", "queueId": "q-old", "t": 75 },
+    { "type": "driver_event", "deviceId": "ep0", "action": "queue_drain", "queueId": "q-old", "t": 80 },
+    { "type": "bar_access", "queueId": "q-old", "bar": 0, "offset": 512, "width": 4, "direction": "read", "t": 85 },
+    { "type": "dma_request", "requestId": "req-hp-new", "phase": "enqueue", "deviceId": "ep0", "mappingId": "dma-hp-new", "queueId": "q-old", "t": 90 },
+    { "type": "dma_request", "requestId": "req-hp-new", "phase": "execute", "mappingId": "dma-hp-new", "t": 95 }
+  ]
+}

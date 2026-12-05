@@ -1,0 +1,64 @@
+{
+  "name": "05-driver-reload",
+  "description": "Non-fatal AER after an FLR; the driver is reloaded (remove then reload/probe). The old DMA mapping and stale BAR cache are used by late accesses before teardown; reload increments the driver generation, recreates mappings, refreshes BAR caches and restarts the queue.",
+  "policy": { "resetRetryLimit": 2 },
+  "devices": [
+    {
+      "id": "rp0",
+      "bdf": "0000:00:1c.0",
+      "type": "root-port",
+      "name": "CPU PCIe Root Port 0",
+      "parentId": null,
+      "driver": "pcieport",
+      "bars": []
+    },
+    {
+      "id": "ep0",
+      "bdf": "0000:01:00.0",
+      "type": "endpoint",
+      "name": "Reloadable Storage Controller",
+      "parentId": "rp0",
+      "driver": "acme_store",
+      "bars": [
+        { "index": 0, "size": 2097152, "base": "0xf0000000" }
+      ]
+    }
+  ],
+  "queues": [
+    { "id": "q-drv", "deviceId": "ep0", "name": "storage-queue", "cachedBar": { "index": 0 } }
+  ],
+  "mappings": [
+    {
+      "id": "dma-rel-old",
+      "deviceId": "ep0",
+      "dmaAddress": "0x10000000",
+      "size": 4096,
+      "direction": "to_device",
+      "backingId": "page-rel-old"
+    }
+  ],
+  "backingMemory": [
+    { "id": "page-rel-old", "recycled": false },
+    { "id": "page-rel-new", "recycled": false }
+  ],
+  "events": [
+    { "type": "aer_error", "deviceId": "ep0", "severity": "non_fatal", "code": "unsupported_request", "t": 10 },
+    { "type": "root_port", "deviceId": "rp0", "action": "aer_forward", "t": 12 },
+    { "type": "dma_request", "requestId": "req-rel-late", "phase": "enqueue", "deviceId": "ep0", "mappingId": "dma-rel-old", "queueId": "q-drv", "t": 15 },
+    { "type": "driver_event", "deviceId": "ep0", "action": "reset_prepare", "t": 20 },
+    { "type": "driver_event", "deviceId": "ep0", "action": "queue_stop", "queueId": "q-drv", "t": 25 },
+    { "type": "reset", "deviceId": "ep0", "method": "flr", "outcome": "succeeded", "attempt": 1, "t": 30 },
+    { "type": "dma_request", "requestId": "req-rel-late", "phase": "execute", "mappingId": "dma-rel-old", "t": 35 },
+    { "type": "driver_event", "deviceId": "ep0", "action": "remove", "t": 40, "detail": "Driver unload during recovery" },
+    { "type": "bar_access", "queueId": "q-drv", "bar": 0, "offset": 64, "width": 4, "direction": "read", "t": 45 },
+    { "type": "dma_unmap", "mappingId": "dma-rel-old", "t": 50 },
+    { "type": "driver_event", "deviceId": "ep0", "action": "reload", "t": 55, "detail": "Module reload / rebind" },
+    { "type": "dma_map", "deviceId": "ep0", "mappingId": "dma-rel-new", "dmaAddress": "0x20000000", "size": 4096, "direction": "to_device", "backingId": "page-rel-new", "t": 60 },
+    { "type": "driver_event", "deviceId": "ep0", "action": "bar_cache_refresh", "queueId": "q-drv", "bar": 0, "t": 65 },
+    { "type": "driver_event", "deviceId": "ep0", "action": "queue_start", "queueId": "q-drv", "t": 70 },
+    { "type": "driver_event", "deviceId": "ep0", "action": "queue_drain", "queueId": "q-drv", "t": 75 },
+    { "type": "bar_access", "queueId": "q-drv", "bar": 0, "offset": 64, "width": 4, "direction": "read", "t": 80 },
+    { "type": "dma_request", "requestId": "req-rel-new", "phase": "enqueue", "deviceId": "ep0", "mappingId": "dma-rel-new", "queueId": "q-drv", "t": 85 },
+    { "type": "dma_request", "requestId": "req-rel-new", "phase": "execute", "mappingId": "dma-rel-new", "t": 90 }
+  ]
+}

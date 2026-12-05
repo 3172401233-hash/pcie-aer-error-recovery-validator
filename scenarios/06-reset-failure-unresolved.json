@@ -1,0 +1,50 @@
+{
+  "name": "06-reset-failure-unresolved",
+  "description": "Fatal AER with two failed FLR attempts and no escalation in the trace. The validator must mark the device unavailable, record the failed reset step and recommend Secondary Bus Reset escalation (and later hotplug/driver reload). Used by --strict to demonstrate a failing verdict.",
+  "policy": { "resetRetryLimit": 2 },
+  "devices": [
+    {
+      "id": "rp0",
+      "bdf": "0000:00:1c.0",
+      "type": "root-port",
+      "name": "CPU PCIe Root Port 0",
+      "parentId": null,
+      "driver": "pcieport",
+      "bars": []
+    },
+    {
+      "id": "ep0",
+      "bdf": "0000:01:00.0",
+      "type": "endpoint",
+      "name": "Unresponsive DMA Accelerator",
+      "parentId": "rp0",
+      "driver": "acme_dma",
+      "bars": [
+        { "index": 0, "size": 1048576, "base": "0xf0000000" }
+      ]
+    }
+  ],
+  "queues": [
+    { "id": "q-bad", "deviceId": "ep0", "name": "stuck-queue", "cachedBar": { "index": 0 } }
+  ],
+  "mappings": [
+    {
+      "id": "dma-bad-old",
+      "deviceId": "ep0",
+      "dmaAddress": "0x10000000",
+      "size": 4096,
+      "direction": "bidirectional",
+      "backingId": "page-bad-old"
+    }
+  ],
+  "backingMemory": [
+    { "id": "page-bad-old", "recycled": false }
+  ],
+  "events": [
+    { "type": "aer_error", "deviceId": "ep0", "severity": "fatal", "code": "data_link_protocol_error", "t": 10 },
+    { "type": "root_port", "deviceId": "rp0", "action": "aer_forward", "t": 15 },
+    { "type": "driver_event", "deviceId": "ep0", "action": "reset_prepare", "t": 20 },
+    { "type": "reset", "deviceId": "ep0", "method": "flr", "outcome": "failed", "attempt": 1, "error": "FLR completion timeout", "t": 25 },
+    { "type": "reset", "deviceId": "ep0", "method": "flr", "outcome": "timeout", "attempt": 2, "error": "Device never becomes ready", "t": 30 }
+  ]
+}
